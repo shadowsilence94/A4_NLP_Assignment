@@ -224,7 +224,8 @@ def get_model(model_name):
     try:
         bert = BERT()
         model = SBERT(bert)
-        state_dict = torch.load(path, map_location=DEVICE)
+        # Suppress FutureWarning for internal model loading
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=False)
         model.load_state_dict(state_dict, strict=False)
         model.to(DEVICE)
         model.eval()
