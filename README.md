@@ -1,3 +1,12 @@
+---
+title: NLI Text Similarity App
+emoji: 🧠
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 8000
+---
+
 # NLI Text Similarity App (A4 Assignment)
 
 **Name:** HTUT KO KO
