@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S-BERT Semantic Similarity Analysis</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-orb"></div>
+    <div class="container">
+        <header>
+            <h1>Semantic Textual Similarity</h1>
+            <p class="subtitle">Analyze the relationship between Scientific Claims and Evidence</p>
+            
+            <div class="explanation-box">
+                <h3>What is this?</h3>
+                <p>
+                    This tool uses a <strong>Sentence-BERT (S-BERT)</strong> model trained on the <em>Climate-FEVER</em> dataset 
+                    to determine if a Piece of <strong>Evidence</strong> supports, contradicts, or is neutral towards a specific <strong>Claim</strong>.
+                    Select a dataset scenario below to populate examples, or type your own sentences to test the model's understanding of semantic logic.
+                </p>
+            </div>
+        </header>
+
+        <main>
+            <div class="control-panel">
+                <label for="dataset-select">Choose a Dataset / Scenario:</label>
+                <select id="dataset-select" onchange="loadScenario()">
+                    <option value="climate_fever" selected>Climate-FEVER (Science/Climate Only)</option>
+                    <option value="snli">SNLI (General Knowledge / Logic)</option>
+                    <option value="mnli">MNLI (Multi-Genre)</option>
+                    <option value="custom">Custom Input</option>
+                </select>
+                <p id="scenario-hint" style="font-size: 0.8rem; color: #94a3b8; margin-top: 0.2rem;">
+                    <em>Tip: 'The Earth is flat' is general logic -> Use <strong>SNLI</strong>. Climate-FEVER is for climate-specific claims.</em>
+                </p>
+            </div>
+
+            <div class="input-group">
+                <div class="input-card">
+                    <label for="sentence1">Claim / Sentence 1</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="sentence1" list="claims-list" placeholder="Enter a claim or sentence...">
+                        <datalist id="claims-list">
+                            <!-- Populated by JS -->
+                        </datalist>
+                    </div>
+                </div>
+
+                <div class="input-card">
+                    <label for="sentence2">Evidence / Sentence 2</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="sentence2" list="evidence-list" placeholder="Enter evidence or sentence...">
+                        <datalist id="evidence-list">
+                            <!-- Populated by JS -->
+                        </datalist>
+                    </div>
+                </div>
+            </div>
+
+            <button id="analyze-btn" onclick="predict()">Analyze Similarity</button>
+
+            <div id="result" class="result-card hidden">
+                <div class="prediction-header">
+                    <span id="prediction-label">Entailment</span>
+                </div>
+                <div class="probabilities">
+                    <div class="prob-bar">
+                        <span class="prob-label">Entailment</span>
+                        <div class="bar-container"><div class="bar" id="bar-entailment" style="width: 0%"></div></div>
+                        <span class="prob-val" id="val-entailment">0%</span>
+                    </div>
+                    <div class="prob-bar">
+                        <span class="prob-label">Neutral</span>
+                        <div class="bar-container"><div class="bar" id="bar-neutral" style="width: 0%"></div></div>
+                        <span class="prob-val" id="val-neutral">0%</span>
+                    </div>
+                    <div class="prob-bar">
+                        <span class="prob-label">Contradiction</span>
+                        <div class="bar-container"><div class="bar" id="bar-contradiction" style="width: 0%"></div></div>
+                        <span class="prob-val" id="val-contradiction">0%</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Developed by <strong>Htut Ko Ko (st126010)</strong> | A4 Assignment</p>
+        </footer>
+    </div>
+
+    <script>
+        const scenarios = {
+            'climate_fever': {
+                claims: [
+                    "Global warming is caused by human activities.",
+                    "Sea levels are rising due to melting ice caps.",
+                    "The sun is the primary driver of recent climate change."
+                ],
+                evidence: [
+                    "The IPCC report confirms that human influence has warmed the atmosphere, ocean and land.",
+                    "Satellite data shows a steady increase in global sea levels over the past century.",
+                    "Solar irradiance has remained relatively stable while temperatures have soared."
+                ]
+            },
+            'snli': {
+                claims: [
+                    "A soccer player is running across the field.",
+                    "A person is inspecting the tires of a bicycle.",
+                    "Two men are playing basketball."
+                ],
+                evidence: [
+                    "A person is moving fast on a grass surface.",
+                    "A mechanic is fixing a car.",
+                    "The men are playing a sport."
+                ]
+            },
+            'mnli': {
+                claims: [
+                    "The government announced a new tax policy.",
+                    "He turned and looked at the woman.",
+                    "The concert was cancelled due to rain."
+                ],
+                evidence: [
+                    "New financial regulations were introduced by the state.",
+                    "He ignored the person standing next to him.",
+                    "The outdoor event proceeded despite the bad weather."
+                ]
+            }
+        };
+
+        function loadScenario() {
+            const select = document.getElementById('dataset-select');
+            const scenarioKey = select.value;
+            const claimsList = document.getElementById('claims-list');
+            const evidenceList = document.getElementById('evidence-list');
+            const s1Input = document.getElementById('sentence1');
+            const s2Input = document.getElementById('sentence2');
+
+            // Clear lists
+            claimsList.innerHTML = '';
+            evidenceList.innerHTML = '';
+
+            if (scenarioKey === 'custom') {
+                s1Input.value = '';
+                s2Input.value = '';
+                return;
+            }
+
+            const data = scenarios[scenarioKey];
+            
+            // Populate Datalists
+            data.claims.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item;
+                claimsList.appendChild(opt);
+            });
+            data.evidence.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item;
+                evidenceList.appendChild(opt);
+            });
+
+            // Auto-fill first example for convenience
+            s1Input.value = data.claims[0];
+            s2Input.value = data.evidence[0];
+        }
+
+        async function predict() {
+            const s1 = document.getElementById('sentence1').value;
+            const s2 = document.getElementById('sentence2').value;
+            const modelType = document.getElementById('dataset-select').value; // Get selected model
+            const resultDiv = document.getElementById('result');
+            const btn = document.getElementById('analyze-btn');
+
+            if (!s1 || !s2) {
+                alert("Please enter both sentences.");
+                return;
+            }
+
+            btn.textContent = "Analyzing...";
+            resultDiv.classList.add('hidden');
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        sentence1: s1, 
+                        sentence2: s2,
+                        model_type: modelType // Send model type
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+
+                // Update UI
+                const label = document.getElementById('prediction-label');
+                label.textContent = data.prediction;
+                
+                // Color coding
+                if (data.prediction === 'Entailment') label.style.color = '#10B981'; // Green
+                else if (data.prediction === 'Contradiction') label.style.color = '#EF4444'; // Red
+                else label.style.color = '#F59E0B'; // Yellow/Orange
+
+                // Update Bars
+                document.getElementById('bar-entailment').style.width = (data.probabilities.Entailment * 100) + '%';
+                document.getElementById('val-entailment').textContent = (data.probabilities.Entailment * 100).toFixed(1) + '%';
+
+                document.getElementById('bar-neutral').style.width = (data.probabilities.Neutral * 100) + '%';
+                document.getElementById('val-neutral').textContent = (data.probabilities.Neutral * 100).toFixed(1) + '%';
+
+                document.getElementById('bar-contradiction').style.width = (data.probabilities.Contradiction * 100) + '%';
+                document.getElementById('val-contradiction').textContent = (data.probabilities.Contradiction * 100).toFixed(1) + '%';
+
+                resultDiv.classList.remove('hidden');
+
+            } catch (e) {
+                console.error(e);
+                alert("Error connecting to the server.");
+            } finally {
+                btn.textContent = "Analyze Similarity";
+            }
+        }
+
+        // Initialize on load
+        window.onload = loadScenario;
+    </script>
+</body>
+</html>
